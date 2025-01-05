@@ -17,5 +17,8 @@ public record GithubRelease
 
         [JsonPropertyName("url")]
         public string Url { get; init; } = string.Empty;
+
+        [JsonPropertyName("browser_download_url")]
+        public string BrowserDownloadUrl { get; init; } = string.Empty;
     }
 }

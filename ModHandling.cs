@@ -9,8 +9,6 @@ public static class ModHandling
     public const string BEATMODS_URL = "https://beatmods.com";
     public const string BEATMODS_API_URL = $"{BEATMODS_URL}/api/v1/mod";
 
-    public const string GITHUB_API_URL = "https://api.github.com";
-
     private static readonly Dictionary<string, string[]> _requiredMods = new()
     {
         { "1.29.1", ["BeatSaberMarkupLanguage", "Ini Parser", "BS Utils", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse"] },
@@ -43,7 +41,6 @@ public static class ModHandling
 
         DirectoryInfo repoassets = directory.CreateSubdirectory("repoassets");
         repoassets.Create();
-
 
         Dictionary<string, Dictionary<string, ModInfo>> allFoundMods = new();
         foreach (string gameVersion in _requiredMods.Keys)
@@ -86,6 +83,18 @@ public static class ModHandling
                 {
                     // ReSharper disable once AccessToDisposedClosure
                     HttpClient httpClient = githubHttpClient;
+                    using HttpRequestMessage repoRequest = new(
+                        HttpMethod.Get,
+                        $"https://api.github.com/repos/{repo}");
+                    repoRequest.Headers.Add("Accept", "application/vnd.github+json");
+                    string infoJson = await (await httpClient.SendAsync(repoRequest)).Content.ReadAsStringAsync();
+                    GithubRepo? repoInfo = JsonSerializer.Deserialize<GithubRepo>(infoJson);
+                    if (repoInfo == null)
+                    {
+                        Console.WriteLine($"Failed to find repo [{repo}]");
+                        return;
+                    }
+
                     using HttpRequestMessage releasesRequest = new(
                         HttpMethod.Get,
                         $"https://api.github.com/repos/{repo}/releases/latest");
@@ -94,13 +103,40 @@ public static class ModHandling
                     GithubRelease? release = JsonSerializer.Deserialize<GithubRelease>(json);
                     if (release == null)
                     {
-                        Console.WriteLine($"Failed to find release for {repo}");
+                        Console.WriteLine($"Failed to find release for [{repo}]");
                         return;
                     }
 
+                    bool privateRepo = repoInfo.Private;
                     foreach (GithubRelease.GithubAsset releaseAsset in release.Assets)
                     {
-                        externalReleases.Add(releaseAsset.ToExternalRelease());
+                        ExternalRelease externalRelease = releaseAsset.ToExternalRelease();
+                        if (privateRepo)
+                        {
+                            string url = externalRelease.GithubReleaseUrl;
+                            FileInfo downloaded = new(
+                                Path.Combine(
+                                    repoassets.FullName,
+                                    $"{externalRelease.Name}-{externalRelease.Version}+{externalRelease.GameVersion}.zip"));
+                            if (!downloaded.Exists)
+                            {
+                                Console.WriteLine($"Downloading [{downloaded.Name}] from [{url}]");
+                                await DownloadGithubRelease(externalRelease.GithubReleaseUrl, downloaded.FullName);
+                            }
+
+                            allFoundMods[externalRelease.GameVersion][externalRelease.Name] =
+                                new ModInfo
+                                {
+                                    Name = externalRelease.Name,
+                                    Url = downloaded.FullName,
+                                    Version = externalRelease.Version,
+                                    DoWarn = true
+                                };
+                        }
+                        else
+                        {
+                            externalReleases.Add(externalRelease);
+                        }
                     }
                 }));
         }
@@ -167,12 +203,32 @@ public static class ModHandling
                 }
 
                 Console.WriteLine($"Found [{name}@{externalRelease.Version}] for [{gameVersion}]");
-                foundMods[name] = new ModInfo
+
+                string url = externalRelease.Url;
+                Version version = externalRelease.Version;
+
+                ModInfo modInfo;
+                if (!string.IsNullOrEmpty(externalRelease.GithubReleaseUrl))
                 {
-                    Name = name,
-                    Url = externalRelease.Url,
-                    Version = externalRelease.Version
-                };
+                    modInfo = new GithubModInfo
+                    {
+                        Name = name,
+                        Url = url,
+                        Version = version,
+                        ReleaseUrl = externalRelease.GithubReleaseUrl
+                    };
+                }
+                else
+                {
+                    modInfo = new ModInfo
+                    {
+                        Name = name,
+                        Url = url,
+                        Version = version
+                    };
+                }
+
+                foundMods[name] = modInfo;
             }
 
             string[] missing = mods.Except(foundMods.Keys).ToArray();
@@ -211,24 +267,14 @@ public static class ModHandling
                         hash = downloaded.Md5Hash();
                     }
                 }
-                else if (modInfo.Url.StartsWith(GITHUB_API_URL))
+                else if (modInfo is GithubModInfo githubModInfo)
                 {
-                    url = modInfo.Url;
+                    url = githubModInfo.Url;
                     FileInfo downloaded = new(Path.Combine(repoassets.FullName, $"{modInfo.Name}-{modInfo.Version}+{gameVersion}.zip"));
                     if (!downloaded.Exists)
                     {
-                        Console.WriteLine($"Downloading [{downloaded.Name}] from [{modInfo.Url}]");
-                        await using FileStream fileStream = new(downloaded.FullName, FileMode.CreateNew);
-                        using HttpRequestMessage assetRequest = new(
-                            HttpMethod.Get,
-                            modInfo.Url);
-                        assetRequest.Headers.Add("Accept", "application/octet-stream");
-                        using HttpResponseMessage response = await githubHttpClient.SendAsync(assetRequest);
-                        response.EnsureSuccessStatusCode();
-                        using MemoryStream memStream = new();
-                        await response.Content.CopyToAsync(memStream);
-                        byte[] bytes = memStream.ToArray();
-                        fileStream.Write(bytes);
+                        Console.WriteLine($"Downloading [{downloaded.Name}] from [{githubModInfo.ReleaseUrl}]");
+                        byte[] bytes = await DownloadGithubRelease(githubModInfo.ReleaseUrl, downloaded.FullName);
                         string hex = Convert.ToHexString(MD5.HashData(bytes));
                         hash = hex.Replace("-", string.Empty).ToLower();
                     }
@@ -273,6 +319,24 @@ public static class ModHandling
         {
             fileInfo.CopyTo(Path.Combine(modsFolder.FullName, fileInfo.Name));
         }
+
+        return;
+
+        async Task<byte[]> DownloadGithubRelease(string url, string filePath)
+        {
+            await using FileStream fileStream = new(filePath, FileMode.CreateNew);
+            using HttpRequestMessage assetRequest = new(HttpMethod.Get, url);
+            assetRequest.Headers.Add("Accept", "application/octet-stream");
+
+            // ReSharper disable once AccessToDisposedClosure
+            using HttpResponseMessage response = await githubHttpClient.SendAsync(assetRequest);
+            response.EnsureSuccessStatusCode();
+            using MemoryStream memStream = new();
+            await response.Content.CopyToAsync(memStream);
+            byte[] bytes = memStream.ToArray();
+            fileStream.Write(bytes);
+            return bytes;
+        }
     }
 
     private record ModInfo
@@ -284,5 +348,10 @@ public static class ModHandling
         public Version Version { get; init; } = new();
 
         public bool DoWarn { get; init; }
+    }
+
+    private record GithubModInfo : ModInfo
+    {
+        public string ReleaseUrl { get; init; } = string.Empty;
     }
 }

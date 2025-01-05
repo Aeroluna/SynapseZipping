@@ -29,7 +29,8 @@ public static class ExternalReleaseExtensions
             Name = name[..dashIndex],
             GameVersion = name[(plusIndex + 1)..nextDashIndex],
             Version = new Version(name[(dashIndex + 1)..plusIndex]),
-            Url = release.Url,
+            Url = release.BrowserDownloadUrl,
+            GithubReleaseUrl = release.Url
         };
     }
 
@@ -61,4 +62,6 @@ public record ExternalRelease
     public Version Version { get; init; } = new();
 
     public string Url { get; init; } = string.Empty;
+
+    public string GithubReleaseUrl { get; init; } = string.Empty;
 }
