@@ -11,10 +11,10 @@ public static class ModHandling
 
     private static readonly Dictionary<string, string[]> _requiredMods = new()
     {
-        { "1.29.1", ["BeatSaberMarkupLanguage", "Ini Parser", "BS Utils", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse"] },
-        { "1.34.2", ["BeatSaberMarkupLanguage", "Ini Parser", "BS Utils", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse"] },
-        { "1.37.1", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse"] },
-        { "1.39.1", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse"] }
+        { "1.29.1", ["BeatSaberMarkupLanguage", "Ini Parser", "BS Utils", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils"] },
+        { "1.34.2", ["BeatSaberMarkupLanguage", "Ini Parser", "BS Utils", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils"] },
+        { "1.37.1", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils"] },
+        { "1.40.0", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils"] }
     };
 
     private static readonly List<string> _repos =
@@ -42,6 +42,8 @@ public static class ModHandling
         DirectoryInfo repoassets = directory.CreateSubdirectory("repoassets");
         repoassets.Create();
 
+        List<Version> gameVersions = _requiredMods.Keys.Select(n => new Version(n)).OrderBy(n => n).ToList();
+
         Dictionary<string, Dictionary<string, ModInfo>> allFoundMods = new();
         foreach (string gameVersion in _requiredMods.Keys)
         {
@@ -53,9 +55,8 @@ public static class ModHandling
             string[] splits = zipFile.Name.Split('-');
             string[] versionSplits = splits[1].Split('+');
             string gameVersion = versionSplits[1];
-
             string name = splits[0];
-            allFoundMods[gameVersion][name] =
+            allFoundMods[GetMinimumGameVersion(gameVersion)][name] =
                 new ModInfo
                 {
                     Name = splits[0],
@@ -124,7 +125,7 @@ public static class ModHandling
                                 await DownloadGithubRelease(externalRelease.GithubReleaseUrl, downloaded.FullName);
                             }
 
-                            allFoundMods[externalRelease.GameVersion][externalRelease.Name] =
+                            allFoundMods[GetMinimumGameVersion(externalRelease.GameVersion)][externalRelease.Name] =
                                 new ModInfo
                                 {
                                     Name = externalRelease.Name,
@@ -135,6 +136,14 @@ public static class ModHandling
                         }
                         else
                         {
+                            externalRelease = new ExternalRelease
+                            {
+                                Name = externalRelease.Name,
+                                Url = externalRelease.Url,
+                                Version = externalRelease.Version,
+                                GameVersion = GetMinimumGameVersion(externalRelease.GameVersion),
+                                GithubReleaseUrl = externalRelease.GithubReleaseUrl
+                            };
                             externalReleases.Add(externalRelease);
                         }
                     }
@@ -321,6 +330,12 @@ public static class ModHandling
         }
 
         return;
+
+        string GetMinimumGameVersion(string gameVersion)
+        {
+            Version version = new(gameVersion);
+            return gameVersions.First(n => n >= version).ToString();
+        }
 
         async Task<byte[]> DownloadGithubRelease(string url, string filePath)
         {
