@@ -1,0 +1,21 @@
+﻿using System.Text.Json.Serialization;
+using JetBrains.Annotations;
+
+namespace SynapseZipping.Models;
+
+[UsedImplicitly(ImplicitUseTargetFlags.Members)]
+public record GithubRelease
+{
+    [JsonPropertyName("assets")]
+    public List<GithubAsset> Assets { get; init; } = [];
+
+    [UsedImplicitly(ImplicitUseTargetFlags.Members)]
+    public record GithubAsset
+    {
+        [JsonPropertyName("name")]
+        public string Name { get; init; } = string.Empty;
+
+        [JsonPropertyName("url")]
+        public string Url { get; init; } = string.Empty;
+    }
+}
