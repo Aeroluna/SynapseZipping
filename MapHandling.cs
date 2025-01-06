@@ -101,8 +101,8 @@ public static class MapHandling
             List<FileInfo> validFiles =
             [
                 infoFile,
-                new FileInfo(Path.Combine(extractedDir.FullName, info.CoverImageFileName)),
-                new FileInfo(Path.Combine(extractedDir.FullName, info.SongFileName))
+                new(Path.Combine(extractedDir.FullName, info.CoverImageFileName)),
+                new(Path.Combine(extractedDir.FullName, info.SongFileName))
             ];
             validFiles.AddRange(
                 info
@@ -112,10 +112,10 @@ public static class MapHandling
             string validFileName = info.SongName.ReplaceInvalidChars();
             FileInfo zip2019 = Utils.ZipFiles(
                 Path.Combine(maps.FullName, $"{validFileName}_2019"),
-                validFiles.Concat(new[] { bundle2019 }));
+                validFiles.Concat([bundle2019]));
             FileInfo zip2021 = Utils.ZipFiles(
                 Path.Combine(maps.FullName, $"{validFileName}_2021"),
-                validFiles.Concat(new[] { bundle2021 }));
+                validFiles.Concat([bundle2021]));
 
             string hash2019 = zip2019.Md5Hash();
             string hash2021 = zip2021.Md5Hash();

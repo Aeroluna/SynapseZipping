@@ -39,6 +39,9 @@ public static class ModHandling
 
         tmp.Create();
 
+        DirectoryInfo githubtmp = directory.CreateSubdirectory("githubtmp");
+        githubtmp.Create();
+
         DirectoryInfo repoassets = directory.CreateSubdirectory("repoassets");
         repoassets.Create();
 
@@ -118,7 +121,7 @@ public static class ModHandling
                             FileInfo downloaded = new(
                                 Path.Combine(
                                     repoassets.FullName,
-                                    $"{externalRelease.Name}-{externalRelease.Version}+{externalRelease.GameVersion}.zip"));
+                                    releaseAsset.Name));
                             if (!downloaded.Exists)
                             {
                                 Console.WriteLine($"Downloading [{downloaded.Name}] from [{url}]");
@@ -279,7 +282,7 @@ public static class ModHandling
                 else if (modInfo is GithubModInfo githubModInfo)
                 {
                     url = githubModInfo.Url;
-                    FileInfo downloaded = new(Path.Combine(repoassets.FullName, $"{modInfo.Name}-{modInfo.Version}+{gameVersion}.zip"));
+                    FileInfo downloaded = new(Path.Combine(githubtmp.FullName, $"{modInfo.Name}-{modInfo.Version}+{gameVersion}.zip"));
                     if (!downloaded.Exists)
                     {
                         Console.WriteLine($"Downloading [{downloaded.Name}] from [{githubModInfo.ReleaseUrl}]");
