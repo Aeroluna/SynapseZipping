@@ -101,53 +101,78 @@ public static class ModHandling
 
                     using HttpRequestMessage releasesRequest = new(
                         HttpMethod.Get,
-                        $"https://api.github.com/repos/{repo}/releases/latest");
+                        $"https://api.github.com/repos/{repo}/releases");
                     releasesRequest.Headers.Add("Accept", "application/vnd.github+json");
                     string json = await (await httpClient.SendAsync(releasesRequest)).Content.ReadAsStringAsync();
-                    GithubRelease? release = JsonSerializer.Deserialize<GithubRelease>(json);
-                    if (release == null)
+                    List<GithubRelease>? releases = JsonSerializer.Deserialize<List<GithubRelease>>(json);
+                    if (releases == null)
                     {
-                        Console.WriteLine($"Failed to find release for [{repo}]");
+                        Console.WriteLine($"Failed to find releases for [{repo}]");
                         return;
                     }
 
                     bool privateRepo = repoInfo.Private;
-                    foreach (GithubRelease.GithubAsset releaseAsset in release.Assets)
+                    foreach (GithubRelease.GithubAsset releaseAsset in releases.SelectMany(n => n.Assets))
                     {
-                        ExternalRelease externalRelease = releaseAsset.ToExternalRelease();
-                        if (privateRepo)
+                        try
                         {
-                            string url = externalRelease.GithubReleaseUrl;
-                            FileInfo downloaded = new(
-                                Path.Combine(
-                                    repoassets.FullName,
-                                    releaseAsset.Name));
-                            if (!downloaded.Exists)
+                            ExternalRelease externalRelease = releaseAsset.ToExternalRelease();
+
+                            if (!_requiredMods.TryGetValue(
+                                    externalRelease.GameVersion,
+                                    out string[]? versionMods) ||
+                                !versionMods.Contains(externalRelease.Name))
                             {
-                                Console.WriteLine($"Downloading [{downloaded.Name}] from [{url}]");
-                                await DownloadGithubRelease(externalRelease.GithubReleaseUrl, downloaded.FullName);
+                                continue;
                             }
 
-                            allFoundMods[GetMinimumGameVersion(externalRelease.GameVersion)][externalRelease.Name] =
-                                new ModInfo
+                            if (privateRepo)
+                            {
+                                string minGameVersion = GetMinimumGameVersion(externalRelease.GameVersion);
+
+                                if (allFoundMods.TryGetValue(minGameVersion, out Dictionary<string, ModInfo>? modInfos) &&
+                                    modInfos.TryGetValue(externalRelease.Name, out ModInfo? modInfo) &&
+                                    modInfo.Version >= externalRelease.Version)
+                                {
+                                    continue;
+                                }
+
+                                string url = externalRelease.GithubReleaseUrl;
+                                FileInfo downloaded = new(
+                                    Path.Combine(
+                                        repoassets.FullName,
+                                        releaseAsset.Name));
+                                if (!downloaded.Exists)
+                                {
+                                    Console.WriteLine($"Downloading [{downloaded.Name}] from [{url}]");
+                                    await DownloadGithubRelease(externalRelease.GithubReleaseUrl, downloaded.FullName);
+                                }
+
+                                allFoundMods[minGameVersion][externalRelease.Name] =
+                                    new ModInfo
+                                    {
+                                        Name = externalRelease.Name,
+                                        Url = downloaded.FullName,
+                                        Version = externalRelease.Version,
+                                        DoWarn = true
+                                    };
+                            }
+                            else
+                            {
+                                externalRelease = new ExternalRelease
                                 {
                                     Name = externalRelease.Name,
-                                    Url = downloaded.FullName,
+                                    Url = externalRelease.Url,
                                     Version = externalRelease.Version,
-                                    DoWarn = true
+                                    GameVersion = GetMinimumGameVersion(externalRelease.GameVersion),
+                                    GithubReleaseUrl = externalRelease.GithubReleaseUrl
                                 };
+                                externalReleases.Add(externalRelease);
+                            }
                         }
-                        else
+                        catch (Exception)
                         {
-                            externalRelease = new ExternalRelease
-                            {
-                                Name = externalRelease.Name,
-                                Url = externalRelease.Url,
-                                Version = externalRelease.Version,
-                                GameVersion = GetMinimumGameVersion(externalRelease.GameVersion),
-                                GithubReleaseUrl = externalRelease.GithubReleaseUrl
-                            };
-                            externalReleases.Add(externalRelease);
+                            // ignored
                         }
                     }
                 }));
