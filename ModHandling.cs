@@ -12,9 +12,10 @@ public static class ModHandling
     private static readonly Dictionary<string, string[]> _requiredMods = new()
     {
         { "1.29.1", ["BeatSaberMarkupLanguage", "Ini Parser", "BS Utils", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils"] },
-        { "1.34.2", ["BeatSaberMarkupLanguage", "Ini Parser", "BS Utils", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils"] },
-        { "1.37.1", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils"] },
-        { "1.40.0", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils"] }
+        { "1.34.2", ["BeatSaberMarkupLanguage", "Ini Parser", "BS Utils", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools"] },
+        { "1.37.1", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools"] },
+        { "1.39.1", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools"] },
+        { "1.40.0", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools"] }
     };
 
     private static readonly List<string> _repos =

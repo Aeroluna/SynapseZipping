@@ -32,11 +32,12 @@ public static class LobbyBundleHandling
 
                 case "bundle_windows2021":
                 case "takeover_windows2021":
-                    gameVersion = "1.34.2,1.37.1,1.40.0";
+                    gameVersion = "1.34.2,1.37.1,1.39.1,1.40.0";
                     break;
 
                 default:
-                    return;
+                    Console.WriteLine($"Unknown zip file: [{zipFile.FullName}]");
+                    continue;
             }
             uint hash = zipFile.GetCrc().Result;
 

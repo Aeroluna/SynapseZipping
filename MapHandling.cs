@@ -136,7 +136,7 @@ public static class MapHandling
 
             ServerSettings.Map.Download download2021 = new()
             {
-                GameVersion = "1.34.2,1.37.1,1.40.0",
+                GameVersion = "1.34.2,1.37.1,1.39.1,1.40.0",
                 Url = string.Join("/", baseUrl, maps.Name, zip2021Name),
                 Hash = hash2021
             };
