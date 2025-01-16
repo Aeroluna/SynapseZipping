@@ -113,7 +113,7 @@ public static class ModHandling
                     }
 
                     bool privateRepo = repoInfo.Private;
-                    foreach (GithubRelease.GithubAsset releaseAsset in releases.SelectMany(n => n.Assets))
+                    foreach (GithubRelease.GithubAsset releaseAsset in releases.Where(n => !n.Draft).SelectMany(n => n.Assets))
                     {
                         try
                         {

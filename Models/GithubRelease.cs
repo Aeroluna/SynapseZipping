@@ -9,6 +9,9 @@ public record GithubRelease
     [JsonPropertyName("assets")]
     public List<GithubAsset> Assets { get; init; } = [];
 
+    [JsonPropertyName("draft")]
+    public bool Draft { get; init; }
+
     [UsedImplicitly(ImplicitUseTargetFlags.Members)]
     public record GithubAsset
     {
