@@ -19,6 +19,14 @@ public static class MapHandling
 
         maps.Create();
 
+        DirectoryInfo mapsFull = output.CreateSubdirectory("mapsFull");
+        if (mapsFull.Exists)
+        {
+            mapsFull.Delete(true);
+        }
+
+        mapsFull.Create();
+
         DirectoryInfo tmp = directory.CreateSubdirectory("maptmp");
         if (tmp.Exists)
         {
@@ -116,16 +124,23 @@ public static class MapHandling
             FileInfo zip2021 = Utils.ZipFiles(
                 Path.Combine(maps.FullName, $"{validFileName}_2021"),
                 validFiles.Concat([bundle2021]));
+            FileInfo zipFull = Utils.ZipFiles(
+                Path.Combine(mapsFull.FullName, $"{validFileName}"),
+                validFiles.Concat([bundle2019, bundle2021]));
 
             string hash2019 = zip2019.Md5Hash();
             string hash2021 = zip2021.Md5Hash();
+            string hashFull = zipFull.Md5Hash();
 
             string zip2019Name = $"{Path.GetFileNameWithoutExtension(zip2019.Name)}_{hash2019[..7]}.zip";
             string zip2021Name = $"{Path.GetFileNameWithoutExtension(zip2021.Name)}_{hash2021[..7]}.zip";
+            string zipFullName = $"{Path.GetFileNameWithoutExtension(zipFull.Name)}_{hashFull[..7]}.zip";
             Console.WriteLine($"Renaming to [{zip2019Name}]");
             File.Move(zip2019.FullName, Path.Combine(zip2019.Directory!.FullName, zip2019Name));
             Console.WriteLine($"Renaming to [{zip2021Name}]");
             File.Move(zip2021.FullName, Path.Combine(zip2021.Directory!.FullName, zip2021Name));
+            Console.WriteLine($"Renaming to [{zipFullName}]");
+            File.Move(zipFull.FullName, Path.Combine(zipFull.Directory!.FullName, zipFullName));
 
             ServerSettings.Map.Download download2019 = new()
             {
