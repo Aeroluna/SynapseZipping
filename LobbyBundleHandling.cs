@@ -5,10 +5,14 @@ namespace SynapseZipping;
 
 public static class LobbyBundleHandling
 {
-    public static void Run(string baseUrl)
+    public static void Run()
     {
+        Configuration config = Configuration.Instance;
+        string baseUrl = config.BaseUrl;
+
         DirectoryInfo directory = new(AppDomain.CurrentDomain.BaseDirectory);
-        DirectoryInfo zippedMods = directory.CreateSubdirectory("zippedBundles");
+        DirectoryInfo input = directory.CreateSubdirectory("input");
+        DirectoryInfo zippedMods = input.CreateSubdirectory("bundles");
         DirectoryInfo output = directory.CreateSubdirectory("output");
 
         DirectoryInfo bundleFolder = output.CreateSubdirectory("bundle");
@@ -27,12 +31,12 @@ public static class LobbyBundleHandling
             {
                 case "bundle_windows2019":
                 case "takeover_windows2019":
-                    gameVersion = "1.29.1";
+                    gameVersion = config.GameVersion2019;
                     break;
 
                 case "bundle_windows2021":
                 case "takeover_windows2021":
-                    gameVersion = "1.34.2,1.37.1,1.39.1,1.40.0";
+                    gameVersion = config.GameVersion2021;
                     break;
 
                 default:

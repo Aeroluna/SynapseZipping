@@ -6,10 +6,14 @@ namespace SynapseZipping;
 
 public static class MapHandling
 {
-    public static void Run(string baseUrl)
+    public static void Run()
     {
+        Configuration config = Configuration.Instance;
+        string baseUrl = config.BaseUrl;
+
         DirectoryInfo directory = new(AppDomain.CurrentDomain.BaseDirectory);
-        DirectoryInfo zippedMaps = directory.CreateSubdirectory("zippedMaps");
+        DirectoryInfo input = directory.CreateSubdirectory("input");
+        DirectoryInfo zippedMaps = input.CreateSubdirectory("maps");
         DirectoryInfo output = directory.CreateSubdirectory("output");
         DirectoryInfo maps = output.CreateSubdirectory("maps");
         if (maps.Exists)
@@ -19,35 +23,41 @@ public static class MapHandling
 
         maps.Create();
 
-        DirectoryInfo mapsFull = output.CreateSubdirectory("mapsFull");
-        if (mapsFull.Exists)
+        DirectoryInfo mapsFull = null!;
+        if (config.ZipFullMaps)
         {
-            mapsFull.Delete(true);
+            mapsFull = output.CreateSubdirectory("mapsFull");
+
+            if (mapsFull.Exists)
+            {
+                mapsFull.Delete(true);
+            }
+
+            mapsFull.Create();
         }
 
-        mapsFull.Create();
-
-        DirectoryInfo tmp = directory.CreateSubdirectory("maptmp");
-        if (tmp.Exists)
+        DirectoryInfo tmp = directory.CreateSubdirectory("tmp");
+        DirectoryInfo maptmp = tmp.CreateSubdirectory("maps");
+        if (maptmp.Exists)
         {
-            tmp.Delete(true);
+            maptmp.Delete(true);
         }
 
-        tmp.Create();
+        maptmp.Create();
 
         List<string> failures = [];
 
         Console.WriteLine("Creating settings for maps...");
         foreach (FileInfo zipFile in zippedMaps.EnumerateFiles())
         {
-            DirectoryInfo zipTmp = new(Path.Combine(tmp.FullName, Path.GetFileNameWithoutExtension(zipFile.Name)));
+            DirectoryInfo zipTmp = new(Path.Combine(maptmp.FullName, Path.GetFileNameWithoutExtension(zipFile.Name)));
             Console.WriteLine($"Extracting [{zipFile}] to [{zipTmp}]");
             ZipFile.ExtractToDirectory(zipFile.FullName, zipTmp.FullName);
         }
 
         ServerSettings serverSettings = new();
 
-        foreach (DirectoryInfo extractedDir in tmp.EnumerateDirectories())
+        foreach (DirectoryInfo extractedDir in maptmp.EnumerateDirectories())
         {
             FileInfo infoFile = new(Path.Combine(extractedDir.FullName, "info.dat"));
             Console.WriteLine($"Reading [{infoFile}]");
@@ -132,34 +142,38 @@ public static class MapHandling
             FileInfo zip2021 = Utils.ZipFiles(
                 Path.Combine(maps.FullName, $"{validFileName}_2021"),
                 validFiles.Concat([bundle2021]));
-            FileInfo zipFull = Utils.ZipFiles(
-                Path.Combine(mapsFull.FullName, $"{validFileName}"),
-                validFiles.Concat([bundle2019, bundle2021]));
 
             string hash2019 = zip2019.Md5Hash();
             string hash2021 = zip2021.Md5Hash();
-            string hashFull = zipFull.Md5Hash();
 
             string zip2019Name = $"{Path.GetFileNameWithoutExtension(zip2019.Name)}_{hash2019[..7]}.zip";
             string zip2021Name = $"{Path.GetFileNameWithoutExtension(zip2021.Name)}_{hash2021[..7]}.zip";
-            string zipFullName = $"{Path.GetFileNameWithoutExtension(zipFull.Name)}_{hashFull[..7]}.zip";
             Console.WriteLine($"Renaming to [{zip2019Name}]");
             File.Move(zip2019.FullName, Path.Combine(zip2019.Directory!.FullName, zip2019Name));
             Console.WriteLine($"Renaming to [{zip2021Name}]");
             File.Move(zip2021.FullName, Path.Combine(zip2021.Directory!.FullName, zip2021Name));
-            Console.WriteLine($"Renaming to [{zipFullName}]");
-            File.Move(zipFull.FullName, Path.Combine(zipFull.Directory!.FullName, zipFullName));
+
+            if (config.ZipFullMaps)
+            {
+                FileInfo zipFull = Utils.ZipFiles(
+                    Path.Combine(mapsFull.FullName, $"{validFileName}"),
+                    validFiles.Concat([bundle2019, bundle2021]));
+                string hashFull = zipFull.Md5Hash();
+                string zipFullName = $"{Path.GetFileNameWithoutExtension(zipFull.Name)}_{hashFull[..7]}.zip";
+                Console.WriteLine($"Renaming to [{zipFullName}]");
+                File.Move(zipFull.FullName, Path.Combine(zipFull.Directory!.FullName, zipFullName));
+            }
 
             ServerSettings.Map.Download download2019 = new()
             {
-                GameVersion = "1.29.1",
+                GameVersion = config.GameVersion2019,
                 Url = string.Join("/", baseUrl, maps.Name, zip2019Name),
                 Hash = hash2019
             };
 
             ServerSettings.Map.Download download2021 = new()
             {
-                GameVersion = "1.34.2,1.37.1,1.39.1,1.40.0",
+                GameVersion = config.GameVersion2021,
                 Url = string.Join("/", baseUrl, maps.Name, zip2021Name),
                 Hash = hash2021
             };

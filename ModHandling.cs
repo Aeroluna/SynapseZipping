@@ -10,48 +10,39 @@ public static class ModHandling
     public const string BEATMODS_URL = "https://beatmods.com";
     public const string BEATMODS_API_URL = $"{BEATMODS_URL}/api/v1/mod";
 
-    private static readonly Dictionary<string, string[]> _requiredMods = new()
+    public static async Task Run()
     {
-        { "1.29.1", ["BeatSaberMarkupLanguage", "Ini Parser", "BS Utils", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils"] },
-        { "1.34.2", ["BeatSaberMarkupLanguage", "Ini Parser", "BS Utils", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools", "System.IO.Compression", "System.IO.Compression.FileSystem"] },
-        { "1.37.1", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools", "System.IO.Compression", "System.IO.Compression.FileSystem"] },
-        { "1.39.1", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools", "System.IO.Compression", "System.IO.Compression.FileSystem"] },
-        { "1.40.3", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools", "System.IO.Compression", "System.IO.Compression.FileSystem"] }
-    };
+        Configuration config = Configuration.Instance;
+        string baseUrl = config.BaseUrl;
 
-    private static readonly List<string> _repos =
-    [
-        "Aeroluna/CustomJSONData",
-        "Aeroluna/Heck",
-        "Aeroluna/Vivify",
-        "Aeroluna/Synapse"
-    ];
+        Dictionary<string, string[]> requiredMods = config.RequiredMods;
+        string[] repos = config.Repos;
 
-    public static async Task Run(string baseUrl)
-    {
         DirectoryInfo directory = new(AppDomain.CurrentDomain.BaseDirectory);
-        DirectoryInfo zippedMods = directory.CreateSubdirectory("zippedMods");
+        DirectoryInfo input = directory.CreateSubdirectory("input");
+        DirectoryInfo zippedMods = input.CreateSubdirectory("mods");
         DirectoryInfo output = directory.CreateSubdirectory("output");
 
-        DirectoryInfo tmp = directory.CreateSubdirectory("modtmp");
-        if (tmp.Exists)
+        DirectoryInfo tmp = directory.CreateSubdirectory("tmp");
+        DirectoryInfo modtmp = tmp.CreateSubdirectory("mods");
+        if (modtmp.Exists)
         {
             ////tmp.Delete(true);
         }
 
-        tmp.Create();
+        modtmp.Create();
 
-        DirectoryInfo githubtmp = directory.CreateSubdirectory("githubtmp");
+        DirectoryInfo githubtmp = tmp.CreateSubdirectory("github");
         githubtmp.Create();
 
-        DirectoryInfo repoassets = directory.CreateSubdirectory("repoassets");
+        DirectoryInfo repoassets = tmp.CreateSubdirectory("repoassets");
         repoassets.Create();
 
-        List<Version> gameVersions = _requiredMods.Keys.Select(n => new Version(n)).OrderBy(n => n).ToList();
+        List<Version> gameVersions = requiredMods.Keys.Select(n => new Version(n)).OrderBy(n => n).ToList();
         ////Console.WriteLine($"Game Versions: {string.Join(", ", gameVersions)}");
 
         Dictionary<string, Dictionary<string, ModInfo>> allFoundMods = new();
-        foreach (string gameVersion in _requiredMods.Keys)
+        foreach (string gameVersion in requiredMods.Keys)
         {
             allFoundMods[gameVersion] = new Dictionary<string, ModInfo>();
         }
@@ -86,110 +77,131 @@ public static class ModHandling
         using HttpClient beatmodsHttpClient = new();
         beatmodsHttpClient.DefaultRequestHeaders.Add("User-Agent", fakeUserAgent);
         using HttpClient githubHttpClient = new();
-        githubHttpClient.DefaultRequestHeaders.Add("Authorization", "Bearer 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");
         githubHttpClient.DefaultRequestHeaders.Add("User-Agent", fakeUserAgent);
-
-        if (_repos.Count > 0)
+        if (!string.IsNullOrEmpty(config.Token))
         {
-            await Task.WhenAll(_repos.Select(
+            githubHttpClient.DefaultRequestHeaders.Add(
+                "Authorization",
+                $"Bearer {config.Token}");
+        }
+
+        if (repos.Length > 0)
+        {
+            await Task.WhenAll(repos.Select(
                 async repo =>
                 {
-                    // ReSharper disable once AccessToDisposedClosure
-                    HttpClient httpClient = githubHttpClient;
-                    using HttpRequestMessage repoRequest = new(
-                        HttpMethod.Get,
-                        $"https://api.github.com/repos/{repo}");
-                    repoRequest.Headers.Add("Accept", "application/vnd.github+json");
-                    string infoJson = await (await httpClient.SendAsync(repoRequest)).Content.ReadAsStringAsync();
-                    GithubRepo? repoInfo = JsonSerializer.Deserialize<GithubRepo>(infoJson);
-                    if (repoInfo == null)
+                    try
                     {
-                        Console.WriteLine($"Failed to find repo [{repo}]");
-                        return;
-                    }
-
-                    using HttpRequestMessage releasesRequest = new(
-                        HttpMethod.Get,
-                        $"https://api.github.com/repos/{repo}/releases");
-                    releasesRequest.Headers.Add("Accept", "application/vnd.github+json");
-                    string json = await (await httpClient.SendAsync(releasesRequest)).Content.ReadAsStringAsync();
-                    List<GithubRelease>? releases = JsonSerializer.Deserialize<List<GithubRelease>>(json);
-                    if (releases == null)
-                    {
-                        Console.WriteLine($"Failed to find releases for [{repo}]");
-                        return;
-                    }
-
-                    bool privateRepo = repoInfo.Private;
-                    foreach (GithubRelease.GithubAsset releaseAsset in releases.Where(n => !n.Draft).SelectMany(n => n.Assets))
-                    {
-                        try
+                        // ReSharper disable once AccessToDisposedClosure
+                        HttpClient httpClient = githubHttpClient;
+                        using HttpRequestMessage repoRequest = new(
+                            HttpMethod.Get,
+                            $"https://api.github.com/repos/{repo}");
+                        repoRequest.Headers.Add("Accept", "application/vnd.github+json");
+                        string infoJson = await (await httpClient.SendAsync(repoRequest)).Content.ReadAsStringAsync();
+                        GithubRepo? repoInfo = JsonSerializer.Deserialize<GithubRepo>(infoJson);
+                        if (repoInfo == null)
                         {
-                            ExternalRelease externalRelease = releaseAsset.ToExternalRelease();
+                            Console.WriteLine($"Failed to find repo [{repo}]");
+                            return;
+                        }
 
-                            string minGameVersion = GetMinimumGameVersion(externalRelease.GameVersion);
+                        using HttpRequestMessage releasesRequest = new(
+                            HttpMethod.Get,
+                            $"https://api.github.com/repos/{repo}/releases");
+                        releasesRequest.Headers.Add("Accept", "application/vnd.github+json");
+                        HttpResponseMessage response = await httpClient.SendAsync(releasesRequest);
+                        response.EnsureSuccessStatusCode();
+                        string json = await response.Content.ReadAsStringAsync();
+                        List<GithubRelease>? releases = JsonSerializer.Deserialize<List<GithubRelease>>(json);
+                        if (releases == null)
+                        {
+                            Console.WriteLine($"Failed to find releases for [{repo}]");
+                            return;
+                        }
 
-                            if (!_requiredMods.TryGetValue(
-                                    minGameVersion,
-                                    out string[]? versionMods) ||
-                                !versionMods.Contains(externalRelease.Name))
+                        bool privateRepo = repoInfo.Private;
+                        foreach (GithubRelease.GithubAsset releaseAsset in releases
+                                     .Where(n => !n.Draft)
+                                     .SelectMany(n => n.Assets))
+                        {
+                            try
                             {
-                                continue;
-                            }
+                                ExternalRelease externalRelease = releaseAsset.ToExternalRelease();
 
-                            if (privateRepo)
-                            {
-                                if (allFoundMods.TryGetValue(minGameVersion, out Dictionary<string, ModInfo>? modInfos) &&
-                                    modInfos.TryGetValue(externalRelease.Name, out ModInfo? modInfo) &&
-                                    modInfo.Version >= externalRelease.Version)
+                                string minGameVersion = GetMinimumGameVersion(externalRelease.GameVersion);
+
+                                if (!requiredMods.TryGetValue(
+                                        minGameVersion,
+                                        out string[]? versionMods) ||
+                                    !versionMods.Contains(externalRelease.Name))
                                 {
                                     continue;
                                 }
 
-                                string url = externalRelease.GithubReleaseUrl;
-                                FileInfo downloaded = new(
-                                    Path.Combine(
-                                        repoassets.FullName,
-                                        releaseAsset.Name));
-                                if (!downloaded.Exists)
+                                if (privateRepo)
                                 {
-                                    Console.WriteLine($"Downloading [{downloaded.Name}] from [{url}]");
-                                    await DownloadGithubRelease(externalRelease.GithubReleaseUrl, downloaded.FullName);
-                                }
+                                    if (allFoundMods.TryGetValue(
+                                            minGameVersion,
+                                            out Dictionary<string, ModInfo>? modInfos) &&
+                                        modInfos.TryGetValue(externalRelease.Name, out ModInfo? modInfo) &&
+                                        modInfo.Version >= externalRelease.Version)
+                                    {
+                                        continue;
+                                    }
 
-                                allFoundMods[minGameVersion][externalRelease.Name] =
-                                    new ModInfo
+                                    string url = externalRelease.GithubReleaseUrl;
+                                    FileInfo downloaded = new(
+                                        Path.Combine(
+                                            repoassets.FullName,
+                                            releaseAsset.Name));
+                                    if (!downloaded.Exists)
+                                    {
+                                        Console.WriteLine($"Downloading [{downloaded.Name}] from [{url}]");
+                                        await DownloadGithubRelease(
+                                            externalRelease.GithubReleaseUrl,
+                                            downloaded.FullName);
+                                    }
+
+                                    allFoundMods[minGameVersion][externalRelease.Name] =
+                                        new ModInfo
+                                        {
+                                            Name = externalRelease.Name,
+                                            FileName = downloaded.Name,
+                                            Url = downloaded.FullName,
+                                            Version = externalRelease.Version,
+                                            DoWarn = true
+                                        };
+                                }
+                                else
+                                {
+                                    externalRelease = new ExternalRelease
                                     {
                                         Name = externalRelease.Name,
-                                        FileName = downloaded.Name,
-                                        Url = downloaded.FullName,
+                                        FileName = externalRelease.FileName,
+                                        Url = externalRelease.Url,
                                         Version = externalRelease.Version,
-                                        DoWarn = true
+                                        GameVersion = minGameVersion,
+                                        GithubReleaseUrl = externalRelease.GithubReleaseUrl
                                     };
+                                    externalReleases.Add(externalRelease);
+                                }
                             }
-                            else
+                            catch (Exception)
                             {
-                                externalRelease = new ExternalRelease
-                                {
-                                    Name = externalRelease.Name,
-                                    FileName = externalRelease.FileName,
-                                    Url = externalRelease.Url,
-                                    Version = externalRelease.Version,
-                                    GameVersion = minGameVersion,
-                                    GithubReleaseUrl = externalRelease.GithubReleaseUrl
-                                };
-                                externalReleases.Add(externalRelease);
+                                // ignored
                             }
                         }
-                        catch (Exception)
-                        {
-                            // ignored
-                        }
+                    }
+                    catch (Exception e)
+                    {
+                        Console.WriteLine($"Failed to download releases for repo: [{repo}]");
+                        Console.WriteLine(e);
                     }
                 }));
         }
 
-        foreach ((string gameVersion, string[] mods) in _requiredMods)
+        foreach ((string gameVersion, string[] mods) in requiredMods)
         {
             // damn aliasing
             string versionLookup = gameVersion switch
@@ -226,7 +238,7 @@ public static class ModHandling
             }
         }
 
-        foreach ((string gameVersion, string[] mods) in _requiredMods)
+        foreach ((string gameVersion, string[] mods) in requiredMods)
         {
             Dictionary<string, ModInfo> foundMods = allFoundMods[gameVersion];
             foreach (ExternalRelease externalRelease in externalReleases)
@@ -299,7 +311,7 @@ public static class ModHandling
                 if (modInfo.Url.StartsWith(BEATMODS_URL))
                 {
                     url = modInfo.Url;
-                    FileInfo downloaded = new(Path.Combine(tmp.FullName, $"{modInfo.Name}_{modInfo.Version}_{modInfo.FileName}"));
+                    FileInfo downloaded = new(Path.Combine(modtmp.FullName, $"{modInfo.Name}_{modInfo.Version}_{modInfo.FileName}"));
                     if (!downloaded.Exists)
                     {
                         Console.WriteLine($"Downloading [{downloaded.Name}] from [{modInfo.Url}]");
@@ -375,6 +387,11 @@ public static class ModHandling
         foreach (FileInfo fileInfo in fileInfos)
         {
             fileInfo.CopyTo(Path.Combine(modsFolder.FullName, fileInfo.Name));
+        }
+
+        if (!config.ZipCombinedMods)
+        {
+            return;
         }
 
         DirectoryInfo combinedModsFolder = output.CreateSubdirectory("combinedMods");
