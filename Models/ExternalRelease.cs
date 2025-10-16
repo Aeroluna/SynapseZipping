@@ -28,6 +28,7 @@ public static class ExternalReleaseExtensions
         {
             Name = name[..dashIndex],
             GameVersion = name[(plusIndex + 1)..nextDashIndex],
+            FileName = name,
             Version = new Version(name[(dashIndex + 1)..plusIndex]),
             Url = release.BrowserDownloadUrl,
             GithubReleaseUrl = release.Url
@@ -43,12 +44,14 @@ public static class ExternalReleaseExtensions
             version = version[..plusIndex];
         }
 
+        string url = release.Downloads[0].Url;
         return new ExternalRelease
         {
             Name = release.Name,
+            FileName = url[(url.LastIndexOf('/') + 1)..],
             GameVersion = gameVersion,
             Version = new Version(version),
-            Url = ModHandling.BEATMODS_URL + release.Downloads[0].Url,
+            Url = ModHandling.BEATMODS_URL + url,
         };
     }
 }
@@ -56,6 +59,8 @@ public static class ExternalReleaseExtensions
 public record ExternalRelease
 {
     public string Name { get; init; } = string.Empty;
+
+    public string FileName { get; init; } = string.Empty;
 
     public string GameVersion { get; init; } = string.Empty;
 

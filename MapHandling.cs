@@ -97,6 +97,12 @@ public static class MapHandling
                 continue;
             }
 
+            FileInfo bundleAnd2021 = new(Path.Combine(extractedDir.FullName, "bundleAndroid2021.vivify"));
+            if (bundleAnd2021.Exists)
+            {
+                //Console.WriteLine($"testing android: {bundleAnd2021.ValidateCrc(info.CustomData.AssetBundle.Android2021).Result}");
+            }
+
             Task<bool> validate2019 = bundle2019.ValidateCrc(info.CustomData.AssetBundle.Windows2019);
             Task<bool> validate2021 = bundle2021.ValidateCrc(info.CustomData.AssetBundle.Windows2021);
             Task<bool[]> all = Task.WhenAll(validate2019, validate2021);
@@ -112,6 +118,8 @@ public static class MapHandling
                 new(Path.Combine(extractedDir.FullName, info.CoverImageFileName)),
                 new(Path.Combine(extractedDir.FullName, info.SongFileName))
             ];
+            validFiles.AddRange(info.CustomData.Contributors.Select(
+                n => new FileInfo(Path.Combine(extractedDir.FullName, n.IconPath))));
             validFiles.AddRange(
                 info
                     .DifficultyBeatmapSets.SelectMany(n => n.DifficultyBeatmaps)

@@ -60,7 +60,7 @@ public static class Utils
             Console.WriteLine($"WARNING: [{fileInfo.FullName}] is uncompressed");
         }
 
-        await crc.AppendAsync(bundleFileInstance.BundleStream);
+        await crc.AppendAsync(bundleFileInstance.DataStream);
         uint result = crc.GetCurrentHashAsUInt32();
         manager.UnloadAll(true);
         return result;

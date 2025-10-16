@@ -1,6 +1,7 @@
 ﻿using SynapseZipping;
 
-const string baseUrl = "https://synapse.totalbs.dev";
+const string baseUrl = "https://cdn.synapse.totalbs.dev";
+//const string baseUrl = "https://synapsetest.totalbs.dev";
 
 Console.WriteLine("Press 1 to run map settings, press 2 to run mod settings, press 3 to run bundle settings, press 4 to run all");
 int input = Console.Read();

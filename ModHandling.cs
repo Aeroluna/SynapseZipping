@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+﻿using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using SynapseZipping.Models;
 
@@ -15,7 +16,7 @@ public static class ModHandling
         { "1.34.2", ["BeatSaberMarkupLanguage", "Ini Parser", "BS Utils", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools", "System.IO.Compression", "System.IO.Compression.FileSystem"] },
         { "1.37.1", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools", "System.IO.Compression", "System.IO.Compression.FileSystem"] },
         { "1.39.1", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools", "System.IO.Compression", "System.IO.Compression.FileSystem"] },
-        { "1.40.0", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools", "System.IO.Compression", "System.IO.Compression.FileSystem"] }
+        { "1.40.3", ["BeatSaberMarkupLanguage", "CustomJSONData", "SongCore", "SiraUtil", "Heck", "LookupID", "Chroma", "NoodleExtensions", "Vivify", "AudioLink", "Synapse", "CameraUtils", "AssetBundleLoadingTools", "System.IO.Compression", "System.IO.Compression.FileSystem"] }
     };
 
     private static readonly List<string> _repos =
@@ -47,6 +48,7 @@ public static class ModHandling
         repoassets.Create();
 
         List<Version> gameVersions = _requiredMods.Keys.Select(n => new Version(n)).OrderBy(n => n).ToList();
+        ////Console.WriteLine($"Game Versions: {string.Join(", ", gameVersions)}");
 
         Dictionary<string, Dictionary<string, ModInfo>> allFoundMods = new();
         foreach (string gameVersion in _requiredMods.Keys)
@@ -64,6 +66,7 @@ public static class ModHandling
                 new ModInfo
                 {
                     Name = splits[0],
+                    FileName = zipFile.Name,
                     Url = zipFile.FullName,
                     Version = new Version(versionSplits[0]),
                     DoWarn = true
@@ -72,14 +75,19 @@ public static class ModHandling
 
         List<FileInfo> fileInfos = [];
 
+        Dictionary<string, List<FileInfo>> versionsToCombine = new();
+        gameVersions.ForEach(n => versionsToCombine.Add(n.ToString(), []));
+
         MatchmakingSettings matchmakingSettings = new();
 
         HashSet<ExternalRelease> externalReleases = [];
 
+        const string fakeUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:134.0) Gecko/20100101 Firefox/134.0";
         using HttpClient beatmodsHttpClient = new();
+        beatmodsHttpClient.DefaultRequestHeaders.Add("User-Agent", fakeUserAgent);
         using HttpClient githubHttpClient = new();
         githubHttpClient.DefaultRequestHeaders.Add("Authorization", "Bearer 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");
-        githubHttpClient.DefaultRequestHeaders.Add("User-Agent", "request");
+        githubHttpClient.DefaultRequestHeaders.Add("User-Agent", fakeUserAgent);
 
         if (_repos.Count > 0)
         {
@@ -119,8 +127,10 @@ public static class ModHandling
                         {
                             ExternalRelease externalRelease = releaseAsset.ToExternalRelease();
 
+                            string minGameVersion = GetMinimumGameVersion(externalRelease.GameVersion);
+
                             if (!_requiredMods.TryGetValue(
-                                    externalRelease.GameVersion,
+                                    minGameVersion,
                                     out string[]? versionMods) ||
                                 !versionMods.Contains(externalRelease.Name))
                             {
@@ -129,8 +139,6 @@ public static class ModHandling
 
                             if (privateRepo)
                             {
-                                string minGameVersion = GetMinimumGameVersion(externalRelease.GameVersion);
-
                                 if (allFoundMods.TryGetValue(minGameVersion, out Dictionary<string, ModInfo>? modInfos) &&
                                     modInfos.TryGetValue(externalRelease.Name, out ModInfo? modInfo) &&
                                     modInfo.Version >= externalRelease.Version)
@@ -153,6 +161,7 @@ public static class ModHandling
                                     new ModInfo
                                     {
                                         Name = externalRelease.Name,
+                                        FileName = downloaded.Name,
                                         Url = downloaded.FullName,
                                         Version = externalRelease.Version,
                                         DoWarn = true
@@ -163,9 +172,10 @@ public static class ModHandling
                                 externalRelease = new ExternalRelease
                                 {
                                     Name = externalRelease.Name,
+                                    FileName = externalRelease.FileName,
                                     Url = externalRelease.Url,
                                     Version = externalRelease.Version,
-                                    GameVersion = GetMinimumGameVersion(externalRelease.GameVersion),
+                                    GameVersion = minGameVersion,
                                     GithubReleaseUrl = externalRelease.GithubReleaseUrl
                                 };
                                 externalReleases.Add(externalRelease);
@@ -251,6 +261,7 @@ public static class ModHandling
                     modInfo = new GithubModInfo
                     {
                         Name = name,
+                        FileName = externalRelease.FileName,
                         Url = url,
                         Version = version,
                         ReleaseUrl = externalRelease.GithubReleaseUrl
@@ -261,6 +272,7 @@ public static class ModHandling
                     modInfo = new ModInfo
                     {
                         Name = name,
+                        FileName = externalRelease.FileName,
                         Url = url,
                         Version = version
                     };
@@ -287,7 +299,7 @@ public static class ModHandling
                 if (modInfo.Url.StartsWith(BEATMODS_URL))
                 {
                     url = modInfo.Url;
-                    FileInfo downloaded = new(Path.Combine(tmp.FullName, $"{modInfo.Name}-{modInfo.Version}+{gameVersion}.zip"));
+                    FileInfo downloaded = new(Path.Combine(tmp.FullName, $"{modInfo.Name}_{modInfo.Version}_{modInfo.FileName}"));
                     if (!downloaded.Exists)
                     {
                         Console.WriteLine($"Downloading [{downloaded.Name}] from [{modInfo.Url}]");
@@ -304,11 +316,13 @@ public static class ModHandling
                     {
                         hash = downloaded.Md5Hash();
                     }
+
+                    versionsToCombine[gameVersion].Add(downloaded);
                 }
                 else if (modInfo is GithubModInfo githubModInfo)
                 {
                     url = githubModInfo.Url;
-                    FileInfo downloaded = new(Path.Combine(githubtmp.FullName, $"{modInfo.Name}-{modInfo.Version}+{gameVersion}.zip"));
+                    FileInfo downloaded = new(Path.Combine(githubtmp.FullName, githubModInfo.FileName));
                     if (!downloaded.Exists)
                     {
                         Console.WriteLine($"Downloading [{downloaded.Name}] from [{githubModInfo.ReleaseUrl}]");
@@ -320,13 +334,18 @@ public static class ModHandling
                     {
                         hash = downloaded.Md5Hash();
                     }
+
+                    versionsToCombine[gameVersion].Add(downloaded);
                 }
                 else
                 {
-                    url = string.Join("/", baseUrl, "mods", Path.GetFileName(modInfo.Url));
+                    //url = string.Join("/", baseUrl, "mods", Path.GetFileName(modInfo.Url));
+                    url = $"{baseUrl}/{Path.GetFileName(modInfo.Url).Replace("+", "%2B")}";
                     FileInfo fileInfo = new(modInfo.Url);
                     hash = fileInfo.Md5Hash();
                     fileInfos.Add(fileInfo);
+
+                    versionsToCombine[gameVersion].Add(fileInfo);
                 }
 
                 requiredMod.Mods.Add(
@@ -358,6 +377,63 @@ public static class ModHandling
             fileInfo.CopyTo(Path.Combine(modsFolder.FullName, fileInfo.Name));
         }
 
+        DirectoryInfo combinedModsFolder = output.CreateSubdirectory("combinedMods");
+        if (combinedModsFolder.Exists)
+        {
+            combinedModsFolder.Delete(true);
+        }
+
+        combinedModsFolder.Create();
+
+        string timeStamp = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        foreach ((string version, List<FileInfo> combiningVersionInfos) in versionsToCombine)
+        {
+            //string versionName = version.Replace(".", "-");
+            string versionName = version;
+            DirectoryInfo unzipPath = combinedModsFolder.CreateSubdirectory(versionName);
+
+            foreach (FileInfo fileInfo in combiningVersionInfos)
+            {
+                await using FileStream fileStream = fileInfo.OpenRead();
+                using ZipArchive zip = new(fileStream, ZipArchiveMode.Read, false);
+                ZipArchiveEntry[] entries = zip.Entries.ToArray();
+                foreach (ZipArchiveEntry entry in entries)
+                {
+                    string fullPath = Path.GetFullPath(Path.Combine(unzipPath.FullName, entry.FullName));
+                    if (Path.GetFileName(fullPath).Length == 0)
+                    {
+                        Directory.CreateDirectory(fullPath);
+                    }
+                    else
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+                        entry.ExtractToFile(fullPath, true);
+                    }
+                }
+            }
+
+            FileInfo combinedZip = new(Path.Combine(combinedModsFolder.FullName, $"{versionName}.zip"));
+
+            await using (FileStream finalZipStream = combinedZip.Create())
+            using (ZipArchive archive = new(finalZipStream, ZipArchiveMode.Create, false))
+            {
+                foreach (FileInfo file in unzipPath.EnumerateFiles("*", SearchOption.AllDirectories))
+                {
+                    //Console.WriteLine($"Creating file [{file.FullName}]");
+                    archive.CreateEntryFromFile(
+                        file.FullName,
+                        Path.GetRelativePath(unzipPath.FullName, file.FullName).Replace("\\", "/"),
+                        CompressionLevel.SmallestSize);
+                }
+            }
+
+            string hash = combinedZip.Md5Hash();
+
+            string zipName = $"{timeStamp}_{Path.GetFileNameWithoutExtension(combinedZip.Name)}_{hash[..7]}.zip";
+            Console.WriteLine($"Renaming to [{zipName}]");
+            File.Move(combinedZip.FullName, Path.Combine(combinedZip.Directory!.FullName, zipName));
+        }
+
         return;
 
         string GetMinimumGameVersion(string gameVersion)
@@ -386,6 +462,8 @@ public static class ModHandling
     private record ModInfo
     {
         public string Name { get; init; } = string.Empty;
+
+        public string FileName { get; init; } = string.Empty;
 
         public string Url { get; init; } = string.Empty;
 

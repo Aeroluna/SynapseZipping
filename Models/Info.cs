@@ -27,6 +27,9 @@ public record CustomData
 {
     [JsonPropertyName("_assetBundle")]
     public AssetBundle AssetBundle { get; init; } = new();
+
+    [JsonPropertyName("_contributors")]
+    public List<Contributor> Contributors { get; init; } = [];
 }
 
 [UsedImplicitly(ImplicitUseTargetFlags.Members)]
@@ -37,6 +40,19 @@ public record AssetBundle
 
     [JsonPropertyName("_windows2021")]
     public uint Windows2021 { get; init; }
+
+    [JsonPropertyName("_android2019")]
+    public uint Android2019 { get; init; }
+
+    [JsonPropertyName("_android2021")]
+    public uint Android2021 { get; init; }
+}
+
+[UsedImplicitly(ImplicitUseTargetFlags.Members)]
+public record Contributor
+{
+    [JsonPropertyName("_iconPath")]
+    public string IconPath { get; init; } = string.Empty;
 }
 
 [UsedImplicitly(ImplicitUseTargetFlags.Members)]

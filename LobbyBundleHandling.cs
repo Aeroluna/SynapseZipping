@@ -41,7 +41,7 @@ public static class LobbyBundleHandling
             }
             uint hash = zipFile.GetCrc().Result;
 
-            string newFileName = $"{zipFile.Name}_{hash}.zip";
+            string newFileName = $"{zipFile.Name}_{hash}.vivify";
             zipFile.CopyTo(Path.Combine(bundleFolder.FullName, newFileName));
 
             string url = string.Join("/", baseUrl, "bundle", newFileName);
